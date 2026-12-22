@@ -1,0 +1,19 @@
+schema_version = "1.0.0"
+
+id = "tidy_screenshots"
+version = "1.0.0"
+name = "Tidy Screenshots"
+tagline = "Clean captures, before and after images and turntables"
+maintainer = "Bobjectdev"
+type = "add-on"
+website = "https://bobject.dev/tools/tidy-screenshots/"
+
+tags = ["3D View", "Render"]
+
+blender_version_min = "4.2.0"
+
+license = ["SPDX:GPL-3.0-or-later"]
+copyright = ["2026 Bobjectdev"]
+
+[permissions]
+files = "Save screenshots in the folder you choose"

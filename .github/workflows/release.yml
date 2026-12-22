@@ -1,0 +1,123 @@
+# Builds the add-on zip from the files of this repository, publishes it as a
+# GitHub release, then sends it to extensions.blender.org.
+#
+# Start it by hand: Actions > Release > Run workflow. Before that, change the
+# version in blender_manifest.toml and describe it in CHANGELOG.md. Running it
+# again for the same version is safe: what is already done is skipped.
+#
+# To reuse it for another add-on, change the two values under "env".
+name: Release
+
+on: workflow_dispatch
+
+permissions:
+  contents: write
+
+concurrency: release
+
+env:
+  # Folder of the add-on, which is also its extension id.
+  ADDON: tidy_screenshots
+  # The first version is sent to extensions.blender.org by hand, as the site requires.
+  FIRST_VERSION: 1.0.0
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      EXTENSIONS_URL: https://extensions.blender.org
+    steps:
+      - name: Get the code
+        run: |
+          git init --quiet .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch --quiet --depth 1 origin "$GITHUB_SHA"
+          git checkout --quiet FETCH_HEAD
+
+      - name: Build the zip and the release notes
+        run: |
+          python3 - <<'PYTHON'
+          import os, re, tomllib
+          addon = os.environ["ADDON"]
+          with open(f"{addon}/blender_manifest.toml", "rb") as file:
+              manifest = tomllib.load(file)
+          version = manifest["version"]
+          if manifest["id"] != addon:
+              raise SystemExit("::error::The id in the manifest is not the folder name.")
+          if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+              raise SystemExit("::error::The version must look like 1.2.3.")
+          with open("CHANGELOG.md", encoding="utf-8") as file:
+              sections = re.split(r"^## +", file.read(), flags=re.M)[1:]
+          notes = [s.partition("\n")[2].strip() for s in sections if s.partition("\n")[0].strip() == version]
+          if len(notes) != 1 or not notes[0]:
+              raise SystemExit(f"::error::CHANGELOG.md needs one section '## {version}' with some text.")
+          with open("notes.md", "w", encoding="utf-8") as file:
+              file.write(notes[0] + "\n")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as file:
+              file.write(f"VERSION={version}\nZIP={addon}-{version}.zip\nNAME={manifest['name']}\n")
+              file.write(f"BLENDER_MIN={manifest['blender_version_min']}\n")
+          PYTHON
+
+      - name: Check that the zip matches the code
+        run: |
+          git archive --format=zip --output="$ZIP" "HEAD:$ADDON"
+          mkdir check
+          unzip -q "$ZIP" -d check
+          diff -r check "$ADDON"
+          sha256sum "$ZIP"
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ -n "$(git ls-remote --tags origin "refs/tags/v$VERSION")" ]; then
+            git fetch --quiet --depth 1 origin "refs/tags/v$VERSION:refs/tags/v$VERSION"
+            if ! git diff --quiet "v$VERSION" HEAD -- "$ADDON"; then
+              echo "::error::Version $VERSION is already released and the add-on has changed since. Change the version first."
+              exit 1
+            fi
+          fi
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "::notice::GitHub already has version $VERSION, nothing to publish there."
+            exit 0
+          fi
+          { cat notes.md; printf '\nNeeds Blender %s or later. Download `%s` below and drag it into the Blender window.\n' "$BLENDER_MIN" "$ZIP"; } > github_notes.md
+          gh release create "v$VERSION" "$ZIP" --target "$GITHUB_SHA" --title "$NAME $VERSION" --notes-file github_notes.md
+
+      - name: Send it to extensions.blender.org
+        env:
+          BLENDER_EXTENSIONS_TOKEN: ${{ secrets.BLENDER_EXTENSIONS_TOKEN }}
+        run: |
+          if [ "$VERSION" = "$FIRST_VERSION" ]; then
+            echo "::notice::Version $VERSION goes to extensions.blender.org by hand, so it was not sent."
+            exit 0
+          fi
+          if [ -z "$BLENDER_EXTENSIONS_TOKEN" ]; then
+            echo "::warning::Not sent to extensions.blender.org: the secret BLENDER_EXTENSIONS_TOKEN is missing from this repository."
+            exit 0
+          fi
+          # Skip a version that is already online. If the list cannot be read, go on.
+          online=$(curl --silent --fail --max-time 60 "$EXTENSIONS_URL/api/v1/extensions/" \
+            | jq -r --arg id "$ADDON" '.data[] | select(.id == $id) | .version' || true)
+          if printf '%s\n' "$online" | grep -Fxq "$VERSION"; then
+            echo "::notice::extensions.blender.org already has version $VERSION."
+            exit 0
+          fi
+          status=$(curl --silent --show-error --max-time 300 --output answer.txt --write-out '%{http_code}' \
+            --header "Authorization: Bearer $BLENDER_EXTENSIONS_TOKEN" \
+            --form "version_file=@$ZIP" --form "release_notes=<notes.md" \
+            "$EXTENSIONS_URL/api/v1/extensions/$ADDON/versions/upload/") || status="no answer"
+          case "$status" in
+            2??)
+              echo "::notice::Version $VERSION was sent to extensions.blender.org." ;;
+            404)
+              echo "::warning::Not sent: extensions.blender.org does not know $ADDON yet. Send the first version by hand, then run this again." ;;
+            *)
+              head -c 2000 answer.txt 2> /dev/null || true
+              echo
+              echo "::error::extensions.blender.org refused version $VERSION ($status). Its answer is above."
+              exit 1 ;;
+          esac

@@ -1,0 +1,26 @@
+name: Bug report
+description: Something in a tool does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: This report is public. Remove names, emails and file paths you don't want others to see.
+  - type: input
+    id: tool
+    attributes: { label: Tool and version }
+    validations: { required: true }
+  - type: input
+    id: software
+    attributes: { label: Software version }
+    validations: { required: true }
+  - type: input
+    id: os
+    attributes: { label: Operating system }
+  - type: textarea
+    id: what
+    attributes: { label: What happened }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: How to make it happen again }
+    validations: { required: true }

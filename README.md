@@ -4,13 +4,15 @@ A Blender add-on that saves clean images of the 3D View, matching before and aft
 
 It is made for add-on pages, tutorials and documentation, where a screenshot has to show the scene without the clutter, or show the same view twice.
 
+![The same view in four shadings](images/featured-image.png)
+
 ## Features
 
 - **Capture** saves the 3D View without its header, toolbar, sidebar, gizmos and text. They come back right after.
 - **With Interface** keeps the header and the open panels in the image, to show an add-on at work.
 - **Capture Before** remembers the view. **Capture After** goes back to it, even if you moved around in between.
 - **Side by Side** also joins both images in one file.
-- **Turntable** saves a full turn around the selected objects, as an MP4 movie or a folder of images. The framing is automatic, the loop is seamless, and nothing is added to your scene.
+- **Turntable** saves a full turn around the selected objects, as an MP4 movie or a folder of images. The framing is automatic, the loop is seamless, and nothing is added to your scene. [See an example](images/turntable.mp4).
 - **Shading** forces a look for the capture: Solid, Matcap, Clay and Wireframe, Wireframe, Material Preview or Rendered. Your own shading comes back right after.
 - **Size** makes images 2 or 4 times larger than the screen.
 - **Transparent Background** leaves out the background and the grid.
@@ -24,6 +26,8 @@ Only the 3D View is captured, so the title bar, which can show the path of your 
 Blender 4.2 or later. Drag the `.zip` into the Blender window.
 
 ## Use
+
+![The menu in the header of the 3D View](images/menu.png)
 
 Click the camera in the header of the 3D View. **Settings** sets the name, the folder, the size and the turntable. By default, images go to `Pictures/Blender Screenshots`.
 
